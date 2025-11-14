@@ -10,10 +10,12 @@ from raylib import *
 # Constants
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
-GRAVITY = 800
-JUMP_FORCE = -175
-MOVE_SPEED = 200
-TILE_SIZE = 32
+GRAVITY = 1100
+JUMP_FORCE = -200
+MAX_SPEED = 200
+ACCELERATION = 400  # How fast you accelerate to max speed
+FRICTION = 1200  # How fast you decelerate when no input
+TILE_SIZE = 16
 
 # Level layout - each character is one tile
 level1 = [  # Tutorial - Easy introductory level
@@ -151,13 +153,32 @@ class Player:
                 self.is_dead = False
             return  # Don't process any other updates while dead
         
-        # Horizontal movement
+        # Horizontal movement with acceleration
         if is_key_down(KEY_A):
-            self.vx = -MOVE_SPEED
+            self.vx -= ACCELERATION * deltatime
+            #friction when moving opposite direction
+            if self.vx > 0 and self.on_ground:
+                self.vx -= FRICTION * deltatime
+            if self.vx < -MAX_SPEED:
+                self.vx = -MAX_SPEED
         elif is_key_down(KEY_D):
-            self.vx = MOVE_SPEED
+            self.vx += ACCELERATION * deltatime
+            #friction when moving opposite direction
+            if self.vx < 0 and self.on_ground:
+                self.vx += FRICTION * deltatime
+            if self.vx > MAX_SPEED:
+                self.vx = MAX_SPEED
         else:
-            self.vx = 0
+            # Apply friction when no input
+            if self.on_ground:
+                if self.vx > 0:
+                    self.vx -= FRICTION * deltatime
+                    if self.vx < 0:
+                        self.vx = 0
+                elif self.vx < 0:
+                    self.vx += FRICTION * deltatime
+                    if self.vx > 0:
+                        self.vx = 0
         
         if self.on_ground:
             self.time_since_landed += deltatime
@@ -165,15 +186,16 @@ class Player:
             self.time_since_landed = 0
     
         # Jump (from ground or wall)
-        if is_key_pressed(KEY_SPACE) and (self.on_ground or self.on_wall):
-            if self.time_since_landed < 0.05 and self.on_ground:
-                self.vy = JUMP_FORCE * 1.3
-            else:
-                self.vy = JUMP_FORCE
-            
-            # Push away from wall when wall jumping
-            if self.on_wall:
-                self.vx = -self.wall_direction * MOVE_SPEED * 1.2
+        if is_key_pressed(KEY_SPACE):
+            if self.on_ground:
+                if self.time_since_landed < 0.05 and self.on_ground:
+                    self.vy = JUMP_FORCE * 1.3
+                else:
+                    self.vy = JUMP_FORCE
+            elif self.on_wall:
+                self.vy = JUMP_FORCE * 0.9
+                self.vx = -self.wall_direction * MAX_SPEED * 0.5
+                
             
             self.jump_hold_time = 0
             self.on_ground = False
@@ -186,8 +208,8 @@ class Player:
             self.jump_hold_time = 0
 
         # Apply gravity - heavily reduced while holding space (up to 0.5s max)
-        if is_key_down(KEY_SPACE) and self.vy < 0 and self.jump_hold_time < 0.4:
-            self.vy += GRAVITY * 0.3 * deltatime  # very low gravity while holding
+        if is_key_down(KEY_SPACE) and self.vy < 0 and self.jump_hold_time < 0.5:
+            self.vy += GRAVITY * 0.4 * deltatime  # very low gravity while holding
         else:
             self.vy += GRAVITY * deltatime  # full gravity when released or time limit hit
         
